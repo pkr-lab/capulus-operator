@@ -2,6 +2,7 @@ package backup
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -248,5 +249,14 @@ func TestSpecHashStable(t *testing.T) {
 	changed.Spec.Schedule = "0 4 * * *"
 	if ha == mustHash(t, changed) {
 		t.Fatal("Hash ändert sich nicht bei geändertem Zeitplan")
+	}
+}
+
+func TestSQLiteScriptWiederholtApkInstallation(t *testing.T) {
+	if !strings.Contains(sqliteScript, "for i in $(seq 1 6)") || !strings.Contains(sqliteScript, "sleep 20") {
+		t.Fatalf("apk add ohne Wiederholung: %s", sqliteScript)
+	}
+	if strings.Contains(sqliteScript, "\napk add") {
+		t.Fatalf("apk add steht außerhalb der Schleife")
 	}
 }

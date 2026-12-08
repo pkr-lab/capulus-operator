@@ -51,7 +51,12 @@ echo "fertig: $(date -Iseconds)"
 `
 
 const sqliteScript = `set -eu
-apk add --no-cache sqlite >/dev/null
+installed=0
+for i in $(seq 1 6); do
+  if apk add --no-cache sqlite >/dev/null; then installed=1; break; fi
+  sleep 20
+done
+[ "$installed" = "1" ]
 src="$1"; dst="$2"; check="$3"
 mkdir -p "$(dirname "$dst")"
 sqlite3 -readonly "$src" ".backup '$dst'"
