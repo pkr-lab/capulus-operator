@@ -260,3 +260,66 @@ func TestSQLiteScriptWiederholtApkInstallation(t *testing.T) {
 		t.Fatalf("apk add steht außerhalb der Schleife")
 	}
 }
+
+func TestBuildCronJobHardening(t *testing.T) {
+	cj, err := BuildCronJob(newBackup(sqliteSource(), postgresSource()), testDefaults)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := cj.Spec.JobTemplate.Spec
+	if job.ActiveDeadlineSeconds == nil || *job.ActiveDeadlineSeconds != 21600 {
+		t.Fatalf("activeDeadlineSeconds: %v", job.ActiveDeadlineSeconds)
+	}
+	pod := job.Template.Spec
+	if pod.AutomountServiceAccountToken == nil || *pod.AutomountServiceAccountToken {
+		t.Fatal("ServiceAccount-Token darf nicht gemountet werden")
+	}
+	if pod.SecurityContext.SeccompProfile.Type != corev1.SeccompProfileTypeRuntimeDefault {
+		t.Fatalf("Seccomp: %+v", pod.SecurityContext)
+	}
+	want := map[string]corev1.Capability{"stage-data": "NET_RAW", "stage-db": "ALL", "restic": "NET_RAW"}
+	for _, c := range slices.Concat(pod.InitContainers, pod.Containers) {
+		sc := c.SecurityContext
+		if sc == nil || *sc.AllowPrivilegeEscalation || !slices.Equal(sc.Capabilities.Drop, []corev1.Capability{want[c.Name]}) {
+			t.Fatalf("%s: %+v", c.Name, sc)
+		}
+	}
+}
+
+func TestSQLiteFilePattern(t *testing.T) {
+	for _, ok := range []string{"db.sqlite3", "kuma.db", "data/db.sqlite", "./db", ".hidden/db", "..db", "a..b", "...", "a//b", "x/-y"} {
+		if !sqliteFilePattern.MatchString(ok) {
+			t.Errorf("%q abgelehnt", ok)
+		}
+	}
+	for _, bad := range []string{"", "..", "../db", "a/../b", "a/..", "./..", "a//../b", "/etc/passwd", "-x", "a/", "a b", "a'b"} {
+		if sqliteFilePattern.MatchString(bad) {
+			t.Errorf("%q angenommen", bad)
+		}
+	}
+}
+
+func TestDatabasePattern(t *testing.T) {
+	for _, ok := range []string{"appdb", "immich", "mattermost", "zammad_production", "my-db.v2"} {
+		if !databasePattern.MatchString(ok) {
+			t.Errorf("%q abgelehnt", ok)
+		}
+	}
+	for _, bad := range []string{"", "..", "../x", "a/b", "host=evil dbname=x", "postgresql://evil/x", "-x"} {
+		if databasePattern.MatchString(bad) {
+			t.Errorf("%q angenommen", bad)
+		}
+	}
+}
+
+func TestBuildCronJobRejectsUnsafeNames(t *testing.T) {
+	file := sqliteSource()
+	file.SQLite.File = "../db"
+	db := postgresSource()
+	db.Postgres.Database = "host=evil"
+	for _, s := range []v1alpha1.BackupSource{file, db} {
+		if _, err := BuildCronJob(newBackup(s), testDefaults); err == nil {
+			t.Fatalf("Fehler erwartet für %s", s.Name)
+		}
+	}
+}

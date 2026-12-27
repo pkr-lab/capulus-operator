@@ -15,7 +15,9 @@ Die CRDs der geplanten Bereiche sind Entwürfe. Das Schema kann sich noch änder
 
 ## Backup
 
-Ein `Backup` erzeugt einen CronJob (Owner-Referenz, wird bei Änderungen am Spec nachgezogen) und spiegelt dessen Zustand in den Status.
+Ein `Backup` erzeugt einen CronJob (Owner-Referenz, wird bei Änderungen am Spec nachgezogen) und spiegelt dessen Zustand in den Status. Manuelle Änderungen am CronJob (z. B. `suspend`, Image, Zeitplan) setzt der Operator zurück; pausiert wird über `spec.suspend` am `Backup`.
+
+Die Jobs laufen höchstens 6 Stunden, ohne ServiceAccount-Token, mit Seccomp-Profil `RuntimeDefault`, ohne Privilegien-Ausweitung und ohne `NET_RAW` (der `pg_dump`-Container ohne alle Capabilities). Sie laufen weiterhin als root, weil `apk add` und das Lesen fremder PVC-Dateien das brauchen.
 
 Ablauf eines Laufs:
 
@@ -61,9 +63,9 @@ Flags des Managers:
 
 | Flag | Standard |
 |---|---|
-| `--restic-image` | `restic/restic:0.18.1` |
-| `--sqlite-image` | `alpine:3.24` |
-| `--postgres-image` | `postgres:17-alpine` |
+| `--restic-image` | `restic/restic:0.20.0` |
+| `--sqlite-image` | `alpine:3.25` |
+| `--postgres-image` | `postgres:19-alpine` |
 | `--leader-elect` | aus |
 | `--metrics-bind-address` | `:8080` |
 | `--health-probe-bind-address` | `:8081` |

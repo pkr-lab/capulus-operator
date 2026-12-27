@@ -3,6 +3,7 @@ package backup
 import (
 	"fmt"
 	"path"
+	"regexp"
 	"strconv"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -34,6 +35,15 @@ const (
 	defaultTimeZone     = "Europe/Berlin"
 	defaultHistoryLimit = 3
 	jobBackoffLimit     = 2
+	jobDeadlineSeconds  = 6 * 60 * 60
+
+	capabilityAll    corev1.Capability = "ALL"
+	capabilityNetRaw corev1.Capability = "NET_RAW"
+)
+
+var (
+	sqliteFilePattern = regexp.MustCompile(`^(\.|[A-Za-z0-9_][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+)(/+(\.|[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*$`)
+	databasePattern   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 )
 
 type Defaults struct {
@@ -140,6 +150,7 @@ func BuildCronJob(b *v1alpha1.Backup, d Defaults) (*batchv1.CronJob, error) {
 				Command:         []string{"sh", "-c", sqliteScript, "stage", path.Join(srcDir, s.SQLite.File), dst, strconv.FormatBool(s.SQLite.IntegrityCheck)},
 				VolumeMounts:    []corev1.VolumeMount{srcMount, {Name: volumeStage, MountPath: stagePath}},
 				Resources:       b.Spec.Resources,
+				SecurityContext: containerSecurityContext(capabilityNetRaw),
 			})
 
 		case v1alpha1.SourceTypePostgres:
@@ -157,6 +168,8 @@ func BuildCronJob(b *v1alpha1.Backup, d Defaults) (*batchv1.CronJob, error) {
 				Command:      []string{"sh", "-c", postgresScript, "stage", pg.Host, strconv.Itoa(int(pgPort(pg))), pg.User, pg.Database, dst},
 				VolumeMounts: []corev1.VolumeMount{{Name: volumeStage, MountPath: stagePath}},
 				Resources:    b.Spec.Resources,
+
+				SecurityContext: containerSecurityContext(capabilityAll),
 			})
 		}
 	}
@@ -186,6 +199,8 @@ func BuildCronJob(b *v1alpha1.Backup, d Defaults) (*batchv1.CronJob, error) {
 		Command:      append([]string{"sh", "-c", resticScript, "restic-backup"}, backupArgs...),
 		Resources:    b.Spec.Resources,
 		VolumeMounts: resticMounts,
+
+		SecurityContext: containerSecurityContext(capabilityNetRaw),
 	}
 
 	labels := Labels(b)
@@ -206,11 +221,16 @@ func BuildCronJob(b *v1alpha1.Backup, d Defaults) (*batchv1.CronJob, error) {
 			JobTemplate: batchv1.JobTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: labels},
 				Spec: batchv1.JobSpec{
-					BackoffLimit: ptr.To(int32(jobBackoffLimit)),
+					BackoffLimit:          ptr.To(int32(jobBackoffLimit)),
+					ActiveDeadlineSeconds: ptr.To(int64(jobDeadlineSeconds)),
 					Template: corev1.PodTemplateSpec{
 						ObjectMeta: metav1.ObjectMeta{Labels: labels},
 						Spec: corev1.PodSpec{
-							RestartPolicy:  corev1.RestartPolicyNever,
+							RestartPolicy:                corev1.RestartPolicyNever,
+							AutomountServiceAccountToken: ptr.To(false),
+							SecurityContext: &corev1.PodSecurityContext{
+								SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+							},
 							InitContainers: initContainers,
 							Containers:     []corev1.Container{restic},
 							Volumes:        volumes,
@@ -221,6 +241,13 @@ func BuildCronJob(b *v1alpha1.Backup, d Defaults) (*batchv1.CronJob, error) {
 		},
 	}
 	return cj, nil
+}
+
+func containerSecurityContext(drop corev1.Capability) *corev1.SecurityContext {
+	return &corev1.SecurityContext{
+		AllowPrivilegeEscalation: ptr.To(false),
+		Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{drop}},
+	}
 }
 
 func validate(b *v1alpha1.Backup) error {
@@ -242,9 +269,15 @@ func validate(b *v1alpha1.Backup) error {
 			if s.PVCName == "" || s.SQLite == nil || s.SQLite.File == "" {
 				return fmt.Errorf("Quelle %q: pvcName und sqlite.file nötig", s.Name)
 			}
+			if !sqliteFilePattern.MatchString(s.SQLite.File) {
+				return fmt.Errorf("Quelle %q: sqlite.file %q ist ungültig", s.Name, s.SQLite.File)
+			}
 		case v1alpha1.SourceTypePostgres:
 			if s.Postgres == nil {
 				return fmt.Errorf("Quelle %q: postgres fehlt", s.Name)
+			}
+			if !databasePattern.MatchString(s.Postgres.Database) {
+				return fmt.Errorf("Quelle %q: postgres.database %q ist ungültig", s.Name, s.Postgres.Database)
 			}
 		default:
 			return fmt.Errorf("Quelle %q: unbekannter Typ %q", s.Name, s.Type)
