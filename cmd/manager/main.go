@@ -36,9 +36,9 @@ func main() {
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "Adresse für /healthz und /readyz")
 	flag.BoolVar(&leaderElect, "leader-elect", false, "Leader Election aktivieren")
 	flag.StringVar(&leaderElectNS, "leader-election-namespace", "", "Namespace des Leader-Lease")
-	flag.StringVar(&defaults.ResticImage, "restic-image", "restic/restic:0.18.1", "Standard-Image für restic")
-	flag.StringVar(&defaults.SQLiteImage, "sqlite-image", "alpine:3.24", "Standard-Image für SQLite-Dumps")
-	flag.StringVar(&defaults.PostgresImage, "postgres-image", "postgres:17-alpine", "Standard-Image für pg_dump")
+	flag.StringVar(&defaults.ResticImage, "restic-image", "restic/restic:0.20.0", "Standard-Image für restic")
+	flag.StringVar(&defaults.SQLiteImage, "sqlite-image", "alpine:3.25", "Standard-Image für SQLite-Dumps")
+	flag.StringVar(&defaults.PostgresImage, "postgres-image", "postgres:19-alpine", "Standard-Image für pg_dump")
 	zapOpts := zap.Options{}
 	zapOpts.BindFlags(flag.CommandLine)
 	flag.Parse()

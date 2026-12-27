@@ -197,6 +197,7 @@ spec:
                     postgres:
                       properties:
                         database:
+                          pattern: ^[A-Za-z0-9_][A-Za-z0-9_.-]*$
                           type: string
                         host:
                           type: string
@@ -241,7 +242,7 @@ spec:
                     sqlite:
                       properties:
                         file:
-                          pattern: ^[A-Za-z0-9._][A-Za-z0-9._/-]*$
+                          pattern: ^(\.|[A-Za-z0-9_][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+)(/+(\.|[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*$
                           type: string
                         integrityCheck:
                           default: true

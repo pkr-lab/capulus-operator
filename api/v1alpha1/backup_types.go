@@ -29,7 +29,7 @@ type BackupRepository struct {
 }
 
 type SQLiteSource struct {
-	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9._][A-Za-z0-9._/-]*$`
+	// +kubebuilder:validation:Pattern=`^(\.|[A-Za-z0-9_][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+)(/+(\.|[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*$`
 	File string `json:"file"`
 	// +kubebuilder:default=true
 	IntegrityCheck bool `json:"integrityCheck,omitempty"`
@@ -38,8 +38,9 @@ type SQLiteSource struct {
 type PostgresSource struct {
 	Host string `json:"host"`
 	// +kubebuilder:default=5432
-	Port              int32                    `json:"port,omitempty"`
-	User              string                   `json:"user"`
+	Port int32  `json:"port,omitempty"`
+	User string `json:"user"`
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`
 	Database          string                   `json:"database"`
 	PasswordSecretRef corev1.SecretKeySelector `json:"passwordSecretRef"`
 }
